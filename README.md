@@ -19,7 +19,7 @@ Built for the Encode Club × Concordium **Trusted Agents Hackathon** (2 Nov – 
 |---|---|---|
 | **Prove who stands behind the agent** | Agent registered in the Concordium Agent Registry (CIS-8004), owner verified by Concordium ID; ERC-8004 / A2A [Agent Card](agent-card.json) served byte-exact at `/.well-known/agent-card.json`, SHA-256 pinned on-chain | Card + hash endpoint built; on-chain registration pending |
 | **Leave a record** | [Hash-chained, append-only decision log](audit.js); Merkle checkpoints anchored on testnet; public re-verification at `/v1/audit/verify` | Built and tested; on-chain anchor pending |
-| **Pay and get paid** | x402 pay-per-call signal API for other agents, with a registry check on the buyer side | Planned |
+| **Pay and get paid** | [x402](x402.js) pay-per-call `GET /v1/signals`, each batch Ed25519-signed ([signing.js](signing.js)) and stamped with the audit-log head; a [buyer agent](agents/buyer.js) checks the Concordium registry (Active, badge valid, card hash, network) before paying and refuses revoked agents | Built and tested with a mock facilitator; testnet payment wiring pending |
 
 ## Verify the log yourself
 

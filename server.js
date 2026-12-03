@@ -638,6 +638,27 @@ app.post('/v1/audit/anchors/:id/tx', ...adminOnly, (req, res) => {
   res.json({ ok: true });
 });
 
+// Paid, signed signal feed for other agents (x402). Free in dev unless X402_ENABLED=1.
+const { requirePayment } = require('./x402');
+const signing = require('./signing');
+app.get('/v1/signing-key', (req, res) => res.json({ alg: 'ed25519', key_id: signing.keyId, public_key_pem: signing.publicPem }));
+app.get('/v1/signals', requirePayment(), (req, res) => {
+  const signals = db.getActiveSignals.all().map(s => ({
+    id: s.id, pair: s.pair_id, tf: s.tf, dir: s.dir, pattern: s.pattern,
+    entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, confidence: s.confidence,
+    tier: s.tier, status: s.status, detected_at: s.detected_at, expires_at: s.expires_at,
+  }));
+  const h = audit.head();
+  const body = {
+    generated_at: Date.now(),
+    notice: 'Automated, informational signals. Not investment advice. See /legal.html',
+    audit_head: h ? { seq: h.seq, hash: h.hash } : null,   // cross-check at /v1/audit/verify
+    signals,
+  };
+  audit.append('signals_served', 'system', { count: signals.length, payment_id: req.payment?.id ?? null });
+  res.json({ ...body, signature: signing.sign(body) });
+});
+
 // Agent Card — served as the EXACT bytes on disk. The on-chain `metadata_hash`
 // is the SHA-256 of these bytes, so never re-serialise or transform them.
 const AGENT_CARD_PATH = path.join(__dirname, 'agent-card.json');

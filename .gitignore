@@ -20,3 +20,7 @@ Thumbs.db
 # Internal planning docs — local only, never published
 HACKATHON_SCOPE.md
 PRODUCTION_PATH.md
+*.pem
+SUBMISSION_DRAFT.md
+DEMO_SCRIPT.md
+REGISTRATION_RUNBOOK.md
