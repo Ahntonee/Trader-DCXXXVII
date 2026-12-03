@@ -16,3 +16,7 @@ npm-debug.log*
 # OS
 .DS_Store
 Thumbs.db
+
+# Internal planning docs — local only, never published
+HACKATHON_SCOPE.md
+PRODUCTION_PATH.md

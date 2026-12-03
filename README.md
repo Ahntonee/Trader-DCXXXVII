@@ -61,7 +61,7 @@ backtester.js      walk-forward replay                 public/      web terminal
 
 Agent Registry (CIS-8004) + Verified by Concordium badge · registry MCP server (buyer-side trust check) ·
 x402 payments with sponsored transactions · on-chain anchoring of audit checkpoints.
-See [HACKATHON_SCOPE.md](HACKATHON_SCOPE.md) for the full plan and [PRODUCTION_PATH.md](PRODUCTION_PATH.md) for the route to mainnet.
+
 
 ## Licence
 
