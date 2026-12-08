@@ -2,11 +2,11 @@
   "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
   "name": "Apex Trading Tool",
   "description": "Automated crypto chart-pattern signal agent. Publishes machine-readable, paper-traded research signals with a tamper-evident decision log. Informational only — not investment advice. Operated by an accountable owner verified through Concordium ID.",
-  "image": "https://REPLACE-WITH-PUBLIC-HOST/favicon.png",
+  "image": "https://raw.githubusercontent.com/Ahntonee/Trader-DCXXXVII/master/public/logo.svg",
   "version": "3.0.0",
-  "provider": { "organization": "Apex Trading Tool", "url": "https://REPLACE-WITH-PUBLIC-HOST" },
+  "provider": { "organization": "Apex Trading Tool", "url": "https://github.com/Ahntonee/Trader-DCXXXVII" },
   "supportedInterfaces": [
-    { "url": "https://REPLACE-WITH-PUBLIC-HOST/v1", "protocolBinding": "HTTP+JSON", "protocolVersion": "1.0" }
+    { "url": "https://github.com/Ahntonee/Trader-DCXXXVII", "protocolBinding": "HTTP+JSON", "protocolVersion": "1.0" }
   ],
   "capabilities": {
     "streaming": false,
@@ -20,8 +20,8 @@
     { "id": "verify-audit-log", "name": "Verify decision log", "description": "Returns the hash-chained decision log and lets any party re-verify it is untampered.", "tags": ["audit", "accountability", "eu-ai-act"] }
   ],
   "services": [
-    { "name": "A2A", "endpoint": "https://REPLACE-WITH-PUBLIC-HOST/.well-known/agent-card.json", "version": "1.0" },
-    { "name": "web", "endpoint": "https://REPLACE-WITH-PUBLIC-HOST/v1/audit", "version": "1.0" }
+    { "name": "A2A", "endpoint": "https://raw.githubusercontent.com/Ahntonee/Trader-DCXXXVII/master/agent-card.json", "version": "1.0" },
+    { "name": "web", "endpoint": "https://github.com/Ahntonee/Trader-DCXXXVII", "version": "1.0" }
   ],
   "x402Support": false,
   "active": true,
