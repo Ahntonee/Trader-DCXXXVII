@@ -4,26 +4,92 @@
   "description": "Automated crypto chart-pattern signal agent. Publishes machine-readable, paper-traded research signals with a tamper-evident decision log. Informational only — not investment advice. Operated by an accountable owner verified through Concordium ID.",
   "image": "https://raw.githubusercontent.com/Ahntonee/Trader-DCXXXVII/master/public/logo.svg",
   "version": "3.0.0",
-  "provider": { "organization": "Apex Trading Tool", "url": "https://github.com/Ahntonee/Trader-DCXXXVII" },
+  "provider": {
+    "organization": "Apex Trading Tool",
+    "url": "https://github.com/Ahntonee/Trader-DCXXXVII"
+  },
   "supportedInterfaces": [
-    { "url": "https://github.com/Ahntonee/Trader-DCXXXVII", "protocolBinding": "HTTP+JSON", "protocolVersion": "1.0" }
+    {
+      "url": "https://github.com/Ahntonee/Trader-DCXXXVII",
+      "protocolBinding": "HTTP+JSON",
+      "protocolVersion": "1.0"
+    }
   ],
   "capabilities": {
     "streaming": false,
     "pushNotifications": false,
-    "extensions": []
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge — on-chain agent identity in a CIS-8004 registry",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9TtSB6nF6QmtoVxitT",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3ffNJF8htbwDFD8HhmhcJ71ehLkUZ8LhJb39KXCk1CKVNpMa26"
+          },
+          "agentWallet": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3ffNJF8htbwDFD8HhmhcJ71ehLkUZ8LhJb39KXCk1CKVNpMa26",
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "verify": "Resolve tokenAddress via CIS-8004 agent_of; confirm owner + status=Active + card SHA-256 == metadata_hash.",
+          "verification": {
+            "service": "Concordium Agent Registry",
+            "verifyUrl": "https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9TtSB6nF6QmtoVxitT",
+            "mcp": "https://agent-registry-mcp.concordium.com/mcp",
+            "docs": "https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html"
+          }
+        }
+      }
+    ]
   },
-  "defaultInputModes": ["application/json"],
-  "defaultOutputModes": ["application/json"],
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
   "skills": [
-    { "id": "get-signals", "name": "Get trade signals", "description": "Returns active crypto chart-pattern signals (entry, stop, target) with confidence and pattern metadata.", "tags": ["crypto", "signals", "research"] },
-    { "id": "verify-audit-log", "name": "Verify decision log", "description": "Returns the hash-chained decision log and lets any party re-verify it is untampered.", "tags": ["audit", "accountability", "eu-ai-act"] }
+    {
+      "id": "get-signals",
+      "name": "Get trade signals",
+      "description": "Returns active crypto chart-pattern signals (entry, stop, target) with confidence and pattern metadata.",
+      "tags": [
+        "crypto",
+        "signals",
+        "research"
+      ]
+    },
+    {
+      "id": "verify-audit-log",
+      "name": "Verify decision log",
+      "description": "Returns the hash-chained decision log and lets any party re-verify it is untampered.",
+      "tags": [
+        "audit",
+        "accountability",
+        "eu-ai-act"
+      ]
+    }
   ],
   "services": [
-    { "name": "A2A", "endpoint": "https://raw.githubusercontent.com/Ahntonee/Trader-DCXXXVII/master/agent-card.json", "version": "1.0" },
-    { "name": "web", "endpoint": "https://github.com/Ahntonee/Trader-DCXXXVII", "version": "1.0" }
+    {
+      "name": "A2A",
+      "endpoint": "https://raw.githubusercontent.com/Ahntonee/Trader-DCXXXVII/master/agent-card.json",
+      "version": "1.0"
+    },
+    {
+      "name": "web",
+      "endpoint": "https://github.com/Ahntonee/Trader-DCXXXVII",
+      "version": "1.0"
+    }
   ],
   "x402Support": false,
   "active": true,
-  "registrations": []
+  "registrations": [
+    {
+      "agentId": 2048,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
 }
