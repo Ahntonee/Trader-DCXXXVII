@@ -6,7 +6,8 @@ const { TWELVE_KEY } = require('./config');
 // DATA-SOURCES — 3-source data layer: CoinGecko (ticker) → KuCoin → Binance
 // ─────────────────────────────────────────────────────────────────────
 
-const BINANCE   = 'https://api.binance.com';
+const BINANCE_HOSTS = (process.env.BINANCE_HOSTS || 'https://api.binance.com,https://data-api.binance.vision').split(',').map(h => h.trim()).filter(Boolean);
+const BINANCE   = BINANCE_HOSTS[0];
 const KUCOIN    = 'https://api.kucoin.com';
 const COINGECKO = 'https://api.coingecko.com/api/v3';
 const TWELVE    = 'https://api.twelvedata.com';
@@ -66,6 +67,34 @@ function srcUp(name) { _src[name] = { fails: 0, until: 0 }; }
 
 class SymbolNotFound extends Error {}
 
+// Log WHY a source failed (throttled to once per source+reason per 5 min) so
+// geo-blocks and rate limits are visible in production logs.
+const _why = {};
+function noteFail(name, reason) {
+  const k = name + ':' + reason, now = Date.now();
+  if (_why[k] && now - _why[k] < 300_000) return;
+  _why[k] = now;
+  console.warn('[data] ' + name + ' failed: ' + reason);
+}
+
+// Try each Binance host in turn (geo-restricted hosts return 451).
+async function binanceGet(path, timeout) {
+  let lastStatus = 0;
+  for (const host of BINANCE_HOSTS) {
+    try {
+      const res = await fetch(host + path, { timeout });
+      if (res.ok) return res;
+      lastStatus = res.status;
+      noteFail('binance ' + host.replace('https://', ''), 'HTTP ' + res.status);
+    } catch (e) {
+      noteFail('binance ' + host.replace('https://', ''), e.message);
+    }
+  }
+  const err = new Error('Binance ' + lastStatus);
+  err.status = lastStatus;
+  throw err;
+}
+
 async function trySource(name, fn) {
   if (srcSkip(name)) return null;
   try {
@@ -90,7 +119,7 @@ async function cgTickerBatch() {
   _cgTick.lastAttempt = now;
   const ids = [...new Set(Object.values(CG_IDS))].join(',');
   const res = await fetch(`${COINGECKO}/coins/markets?vs_currency=usd&ids=${ids}&per_page=250`, { timeout: 12_000 });
-  if (!res.ok) throw new Error(`CG markets ${res.status}`);
+  if (!res.ok) { noteFail('coingecko', 'HTTP ' + res.status); throw new Error(`CG markets ${res.status}`); }
   const arr = await res.json();
   if (!Array.isArray(arr)) throw new Error('CG markets bad shape');
   const map = {};
@@ -111,7 +140,7 @@ async function fetchKlinesChain(symbol, interval, limit) {
   r = await trySource('kucoin', async () => {
     const url = `${KUCOIN}/api/v1/market/candles?symbol=${kucoinSym(symbol)}&type=${KUCOIN_TF[interval]||'1hour'}`;
     const res = await fetch(url, { timeout: 15_000 });
-    if (res.status >= 400 && res.status < 500) throw new SymbolNotFound(`KuCoin 4xx ${res.status}`);
+    if (res.status >= 400 && res.status < 500) { noteFail('kucoin', 'HTTP ' + res.status); throw new SymbolNotFound(`KuCoin 4xx ${res.status}`); }
     if (!res.ok) throw new Error(`KuCoin ${res.status}`);
     const data = await res.json();
     if (data.code !== '200000' || !data.data?.length) return null;
@@ -123,10 +152,7 @@ async function fetchKlinesChain(symbol, interval, limit) {
 
   // 2. Binance
   r = await trySource('binance', async () => {
-    const url = `${BINANCE}/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
-    const res = await fetch(url, { timeout: 8_000 });
-    if (res.status >= 400 && res.status < 500) throw new SymbolNotFound(`Binance 4xx ${res.status}`);
-    if (!res.ok) throw new Error(`Binance ${res.status}`);
+    const res = await binanceGet(`/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`, 8_000);
     const data = await res.json();
     return data.map(c => ({ time: Math.floor(c[0]/1000), open:+c[1], high:+c[2], low:+c[3], close:+c[4], volume:+c[5] }));
   });
@@ -171,7 +197,7 @@ async function getLiveTicker(symbol) {
   // 2. KuCoin
   r = await trySource('kucoin', async () => {
     const res  = await fetch(`${KUCOIN}/api/v1/market/stats?symbol=${kucoinSym(symbol)}`, { timeout: 5000 });
-    if (!res.ok) throw new Error(`KuCoin ticker ${res.status}`);
+    if (!res.ok) { noteFail('kucoin ticker', 'HTTP ' + res.status); throw new Error(`KuCoin ticker ${res.status}`); }
     const data = await res.json();
     const t    = data.data;
     return t?.last ? { lastPrice: t.last, priceChangePercent: (+t.changeRate * 100).toFixed(2),
@@ -181,8 +207,7 @@ async function getLiveTicker(symbol) {
 
   // 3. Binance
   r = await trySource('binance', async () => {
-    const res = await fetch(`${BINANCE}/api/v3/ticker/24hr?symbol=${symbol}`, { timeout: 5000 });
-    if (!res.ok) throw new Error(`Ticker ${res.status}`);
+    const res = await binanceGet(`/api/v3/ticker/24hr?symbol=${symbol}`, 5000);
     return res.json();
   });
   if (r) return r;
