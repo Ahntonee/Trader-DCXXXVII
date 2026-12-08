@@ -353,7 +353,7 @@ async function updateCryptoPrices() {
       _latestPrices[pair.id] = price;
       broadcast({ type: 'price', pairId: pair.id, price, change: chg });
 
-      const active = db.getActiveSignals.all().filter(s => s.pair_id === pair.id);
+      const active = db.getActiveSignals.all().filter(s => s.pair_id === pair.id && s.tier !== 'DEMO');
       for (const sig of active) {
         if (sig.status === 'tp1_hit') {
           const newTrail = computeTrailStop(sig, price);
@@ -421,7 +421,7 @@ async function scanOnePair(pair) {
 function expireBlackoutSignals() {
   const h = new Date().getUTCHours();
   if (h < 18 || h >= 22) return;
-  const pending = db.getActiveSignals.all().filter(s => s.status === 'pending');
+  const pending = db.getActiveSignals.all().filter(s => s.status === 'pending' && s.tier !== 'DEMO');
   for (const sig of pending) {
     db.updateSignalStatus.run({
       id: sig.id, status: 'expired',
@@ -647,6 +647,7 @@ app.get('/v1/signals', requirePayment(), (req, res) => {
     id: s.id, pair: s.pair_id, tf: s.tf, dir: s.dir, pattern: s.pattern,
     entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, confidence: s.confidence,
     tier: s.tier, status: s.status, detected_at: s.detected_at, expires_at: s.expires_at,
+    demo: s.tier === 'DEMO',
   }));
   const h = audit.head();
   const body = {
@@ -697,6 +698,36 @@ function toCSV(rows) {
 
 // ── Portfolio endpoints ───────────────────────────────────────────────────
 app.get('/api/portfolio', (req, res) => res.json(portfolio.portfolioPayload()));
+
+
+// Labelled DEMO signal for testnet walkthroughs. NOT a detection: it is never
+// traded, never counted in stats, and is flagged as demo in the feed and audit log.
+app.post('/api/admin/demo-signal', ...adminOnly, async (req, res) => {
+  try {
+    const pairId = String(req.body?.pair || 'BTCUSDT');
+    const pair = CRYPTO_PAIRS.find(p => p.id === pairId);
+    if (!pair) return res.status(400).json({ error: 'unknown pair' });
+    const dir = req.body?.dir === 'short' ? 'short' : 'long';
+    const t = await getLiveTicker(pair.id);
+    const px = +t.lastPrice;
+    if (!Number.isFinite(px) || px <= 0) return res.status(502).json({ error: 'no live price' });
+    const k = dir === 'long' ? 1 : -1, r = px * 0.015, now = Date.now();
+    const sig = {
+      id: 'DEMO-' + now.toString(36), pair_id: pair.id, sym: pair.sym, tf: '1h', asset_class: 'crypto',
+      dir, pattern: 'DEMO (testnet sample, not a detection)', candle_pattern: null,
+      entry: px, sl: px - k * r, tp1: px + k * r, tp2: px + k * 2 * r,
+      htf_bias: 'neutral', confidence: 50, adx: null,
+      filters: 'DEMO: synthetic example for the testnet walkthrough. Not a real detection. Not traded.',
+      status: 'pending', detected_at: now, expires_at: now + 24 * 3600 * 1000, tier: 'DEMO',
+      votes: null, ci: null, struct_label: null, entry_mode: null, mtf_stack: 0, mtf_tfs: null,
+      vpvr_label: null, vol_regime: null, size_mult: null,
+    };
+    db.insertSignal.run(sig);
+    audit.append('demo_signal_created', 'admin', { id: sig.id, pair: sig.pair_id, dir, entry: sig.entry, demo: true });
+    broadcast({ type: 'new_signal', data: sig });
+    res.json({ ok: true, id: sig.id, demo: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 
 app.post('/api/portfolio/reset', ...adminOnly, (req, res) => {
   const { starting = 100, risk_pct = 1.0 } = req.body || {};
@@ -822,7 +853,7 @@ async function start() {
 
   // Immediately check pending signals against current price at boot
   setTimeout(async () => {
-    const pending = db.getActiveSignals.all().filter(s => s.status === 'pending');
+    const pending = db.getActiveSignals.all().filter(s => s.status === 'pending' && s.tier !== 'DEMO');
     if (!pending.length) return;
     const pairIds = [...new Set(pending.map(s => s.pair_id))];
     for (const pairId of pairIds) {

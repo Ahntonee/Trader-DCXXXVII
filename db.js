@@ -256,7 +256,7 @@ const getSignalSummary = db.prepare(`
     SUM(CASE WHEN status='sl_hit'  THEN 1 ELSE 0 END)                    AS sl_hits,
     SUM(CASE WHEN status='expired' THEN 1 ELSE 0 END)                    AS expired,
     SUM(CASE WHEN status IN ('pending','entered') THEN 1 ELSE 0 END)           AS active
-  FROM signals
+  FROM signals WHERE COALESCE(tier,'') <> 'DEMO'
 `);
 
 // Today-scoped counts (detected since the given UTC-midnight ms timestamp).
@@ -268,7 +268,7 @@ const getTodaySummary = db.prepare(`
     SUM(CASE WHEN status='expired' AND detected_at >= @todayStart THEN 1 ELSE 0 END)                                     AS expired_today,
     SUM(CASE WHEN detected_at >= @yestStart AND detected_at < @todayStart THEN 1 ELSE 0 END)                             AS fired_yesterday,
     SUM(CASE WHEN status='expired' AND detected_at >= @yestStart AND detected_at < @todayStart THEN 1 ELSE 0 END)        AS expired_yesterday
-  FROM signals
+  FROM signals WHERE COALESCE(tier,'') <> 'DEMO'
 `);
 
 // ── Portfolio ─────────────────────────────────────────────────
