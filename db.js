@@ -198,6 +198,63 @@ const upsertPatternStat = db.prepare(`
 
 const getPatternStats = db.prepare(`SELECT * FROM pattern_stats ORDER BY count DESC`);
 
+// Backtest contribution to pattern win-rates. REPLACED on every backtest run, so
+// re-running a backtest can never inflate the stats (it used to be added to the
+// live table each time). pattern_stats now holds live closed trades only.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS backtest_pattern_stats (
+    pattern TEXT NOT NULL,
+    tf TEXT NOT NULL,
+    asset_class TEXT NOT NULL,
+    wins INTEGER DEFAULT 0,
+    losses INTEGER DEFAULT 0,
+    total_r REAL DEFAULT 0,
+    PRIMARY KEY (pattern, tf, asset_class)
+  );
+`);
+const _insertBtStat = db.prepare(`
+  INSERT INTO backtest_pattern_stats (pattern,tf,asset_class,wins,losses,total_r)
+  VALUES (@pattern,@tf,@asset_class,@wins,@losses,@total_r)
+`);
+const replaceBacktestPatternStats = db.transaction(rows => {
+  db.prepare('DELETE FROM backtest_pattern_stats').run();
+  for (const r of rows) _insertBtStat.run(r);
+});
+
+// What the signal engine gates on: live closed trades + latest backtest, summed.
+// count = closed trades (wins + losses); win_rate = wins / closed.
+const getEngineWinRates = db.prepare(`
+  SELECT pattern, tf, asset_class,
+         SUM(wins) AS wins, SUM(losses) AS losses, SUM(total_r) AS total_r,
+         SUM(wins + losses) AS count,
+         CASE WHEN SUM(wins + losses) > 0 THEN CAST(SUM(wins) AS REAL) / SUM(wins + losses) ELSE 0 END AS win_rate,
+         CASE WHEN SUM(wins + losses) > 0 THEN SUM(total_r) / SUM(wins + losses) ELSE 0 END AS avg_r
+  FROM (
+    SELECT pattern, tf, asset_class, wins, losses, total_r FROM pattern_stats
+    UNION ALL
+    SELECT pattern, tf, asset_class, wins, losses, total_r FROM backtest_pattern_stats
+  )
+  GROUP BY pattern, tf, asset_class
+`);
+
+// Repair path for databases polluted by older backtest runs: rebuild the live
+// stats from the journal (closed live trades). Note: clearing the journal is
+// an explicit admin action, so a rebuild after a clear starts from zero.
+const rebuildPatternStatsFromJournal = db.transaction(() => {
+  db.prepare('DELETE FROM pattern_stats').run();
+  db.prepare(`
+    INSERT INTO pattern_stats (pattern,tf,asset_class,wins,losses,total_r,count,win_rate,avg_r)
+    SELECT j.pattern, j.tf, COALESCE(s.asset_class,'crypto'),
+           SUM(CASE WHEN j.r_mult > 0 THEN 1 ELSE 0 END),
+           SUM(CASE WHEN j.r_mult < 0 THEN 1 ELSE 0 END),
+           SUM(j.r_mult), COUNT(*),
+           CAST(SUM(CASE WHEN j.r_mult > 0 THEN 1 ELSE 0 END) AS REAL) / COUNT(*),
+           SUM(j.r_mult) / COUNT(*)
+    FROM journal j LEFT JOIN signals s ON s.id = j.signal_id
+    GROUP BY j.pattern, j.tf, COALESCE(s.asset_class,'crypto')
+  `).run();
+});
+
 const getPatternWinRate = db.prepare(`
   SELECT win_rate, count FROM pattern_stats WHERE pattern=? AND tf=? AND asset_class=?
 `);
@@ -322,6 +379,9 @@ module.exports = {
   updateSignalSL,
   upsertPatternStat,
   getPatternStats,
+  replaceBacktestPatternStats,
+  getEngineWinRates,
+  rebuildPatternStatsFromJournal,
   getPatternWinRate,
   insertBacktestResult,
   getBacktestResults,

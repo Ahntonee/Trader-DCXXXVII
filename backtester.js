@@ -127,18 +127,6 @@ async function runBacktest(pairs, timeframes, onProgress) {
         agg.signals.push(...stats.signals);
         if (sampleFrom < agg.sampleFrom) agg.sampleFrom = sampleFrom;
         if (sampleTo   > agg.sampleTo)   agg.sampleTo   = sampleTo;
-
-        // Update live pattern stats (cumulative per-pair upserts)
-        const closed = stats.wins + stats.losses;
-        db.upsertPatternStat.run({
-          pattern, tf, asset_class: 'crypto',
-          wins:     stats.wins,
-          losses:   stats.losses,
-          total_r:  stats.totalR,
-          count:    stats.count,
-          win_rate: closed > 0 ? stats.wins / closed : 0,
-          avg_r:    closed > 0 ? stats.totalR / closed : 0,
-        });
       }
 
       await sleep(500);
@@ -176,9 +164,15 @@ async function runBacktest(pairs, timeframes, onProgress) {
     allResults.push(row);
   }
 
-  // Reload filtered win rates into signal engine memory
-  const statsRows = db.getPatternStats.all();
-  setPatternWinRates(statsRows);
+  // Replace (never add to) the backtest contribution to pattern win-rates, so
+  // re-running a backtest cannot inflate the stats. Live trades are untouched.
+  db.replaceBacktestPatternStats(Object.values(aggregated).map(s => ({
+    pattern: s.pattern, tf: s.tf, asset_class: 'crypto',
+    wins: s.wins, losses: s.losses, total_r: s.totalR,
+  })));
+
+  // Reload win rates (live + latest backtest) into signal engine memory
+  setPatternWinRates(db.getEngineWinRates.all());
 
   return allResults;
 }

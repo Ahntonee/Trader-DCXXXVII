@@ -686,7 +686,9 @@ function toCSV(rows) {
   const headers = Object.keys(rows[0]);
   const escape  = v => {
     if (v == null) return '';
-    const s = String(v);
+    let s = String(v);
+    // Neutralise spreadsheet formula injection (cells starting with = + - @).
+    if (/^[=+\-@\t\r]/.test(s) && Number.isNaN(Number(s))) s = "'" + s;
     return s.includes(',') || s.includes('"') || s.includes('\n')
       ? '"' + s.replace(/"/g, '""') + '"'
       : s;
@@ -729,6 +731,16 @@ app.post('/api/admin/demo-signal', ...adminOnly, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Repair path for databases polluted by older backtest runs (see db.js).
+app.post('/api/admin/rebuild-stats', ...adminOnly, (req, res) => {
+  try {
+    db.rebuildPatternStatsFromJournal();
+    engine.setPatternWinRates(db.getEngineWinRates.all());
+    audit.append('admin_stats_rebuilt', 'admin', { source: 'journal' });
+    res.json({ ok: true, patterns: db.getPatternStats.all().length });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.post('/api/portfolio/reset', ...adminOnly, (req, res) => {
   const { starting = 100, risk_pct = 1.0 } = req.body || {};
   const start = Number(starting), risk = Number(risk_pct);
@@ -742,22 +754,27 @@ app.post('/api/portfolio/reset', ...adminOnly, (req, res) => {
   else res.status(500).json({ error: 'Reset failed' });
 });
 
-app.get('/api/export/journal', (req, res) => {
-  const rows = db.getFullJournal.all();
+// Bulk CSV exports stay public (simulated data only, no user data) but are
+// rate-limited harder than ordinary reads and capped in size.
+const exportLimiter = rateLimit({ windowMs: 60_000, max: 10 });
+const EXPORT_MAX_ROWS = 5000;
+
+app.get('/api/export/journal', exportLimiter, (req, res) => {
+  const rows = db.getFullJournal.all().slice(0, EXPORT_MAX_ROWS);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="apex_journal.csv"');
   res.send(toCSV(rows));
 });
 
-app.get('/api/export/signals', (req, res) => {
-  const rows = db.getAllSignals.all();
+app.get('/api/export/signals', exportLimiter, (req, res) => {
+  const rows = db.getAllSignals.all().slice(0, EXPORT_MAX_ROWS);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="apex_signals.csv"');
   res.send(toCSV(rows));
 });
 
-app.get('/api/export/backtest', (req, res) => {
-  const rows = db.getBacktestResults.all();
+app.get('/api/export/backtest', exportLimiter, (req, res) => {
+  const rows = db.getBacktestResults.all().slice(0, EXPORT_MAX_ROWS);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="apex_backtest.csv"');
   res.send(toCSV(rows));
@@ -821,7 +838,7 @@ app.post('/api/backtest/run', ...adminOnly, async (req, res) => {
 
 async function start() {
   try {
-    const stats = db.getPatternStats.all();
+    const stats = db.getEngineWinRates.all();
     engine.setPatternWinRates(stats);
     console.log(`[Boot] Loaded ${stats.length} pattern stats`);
   } catch (e) {
